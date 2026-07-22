@@ -1,157 +1,328 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#5b3cc4" />
-  <title>PIBIC Saúde Digital</title>
-  <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" href="assets/icon-192.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#4b2aad">
+  <meta name="description" content="PWA local para análise do questionário PIBIC e Instagram Insights.">
+  <title>PIBIC Ultra • Saúde Digital</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icon-192.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <header class="topbar">
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-mark">PI</div>
     <div>
-      <h1>PIBIC Saúde Digital</h1>
-      <p>Análise do questionário e do Instagram Insights</p>
+      <h1>PIBIC Ultra</h1>
+      <p>Saúde Digital • Questionário + Instagram Insights + Relatório</p>
     </div>
-    <span class="privacy">🔒 Dados processados somente neste dispositivo</span>
-  </header>
+  </div>
+  <div class="header-actions">
+    <span id="saveIndicator" class="save-indicator">● Dados locais</span>
+    <button id="installBtn" class="ghost hidden">Instalar aplicativo</button>
+  </div>
+</header>
 
-  <nav class="tabs" aria-label="Etapas do aplicativo">
-    <button class="tab active" data-target="importacao">1. Importar</button>
-    <button class="tab" data-target="questionario">2. Questionário</button>
-    <button class="tab" data-target="insights">3. Insights</button>
-    <button class="tab" data-target="relatorio">4. Relatório</button>
-  </nav>
+<nav class="step-nav" aria-label="Navegação principal">
+  <button class="nav-btn active" data-page="dashboard">Visão geral</button>
+  <button class="nav-btn" data-page="importar">Importar</button>
+  <button class="nav-btn" data-page="limpeza">Qualidade dos dados</button>
+  <button class="nav-btn" data-page="questionario">Questionário</button>
+  <button class="nav-btn" data-page="cruzamentos">Cruzamentos</button>
+  <button class="nav-btn" data-page="insights">Instagram Insights</button>
+  <button class="nav-btn" data-page="relatorio">Relatório científico</button>
+  <button class="nav-btn" data-page="ajuda">Ajuda</button>
+</nav>
 
-  <main>
-    <section id="importacao" class="panel active">
-      <div class="card hero">
-        <h2>Importar respostas do Google Forms</h2>
-        <p>Exporte as respostas como <strong>CSV</strong> no Google Forms e importe o arquivo abaixo. O aplicativo reconhece as perguntas aprovadas e não altera o questionário.</p>
-        <div class="actions">
-          <label class="file-btn">
-            <input id="csvFile" type="file" accept=".csv,text/csv" />
-            📥 Importar CSV do questionário
-          </label>
-          <button id="loadSample" class="secondary">Carregar exemplo</button>
-          <button id="clearData" class="danger">Limpar dados locais</button>
-        </div>
-        <div id="importStatus" class="status">Nenhum arquivo importado.</div>
+<main>
+<section id="dashboard" class="page active">
+  <div class="hero card">
+    <div>
+      <span class="eyebrow">Análise protegida no dispositivo</span>
+      <h2>Um fluxo completo, da importação ao relatório final</h2>
+      <p>Importe o CSV do Google Forms, valide as perguntas, examine a qualidade do banco, gere tabelas, gráficos, estatísticas e um relatório científico editável.</p>
+    </div>
+    <div class="hero-badge">100% local<br><small>sem servidor externo</small></div>
+  </div>
+  <div id="dashboardCards" class="metric-grid"></div>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Status do fluxo</h3>
+      <div id="workflowStatus" class="checklist"></div>
+    </div>
+    <div class="card">
+      <h3>Avisos metodológicos</h3>
+      <ul class="notice-list">
+        <li>Amostra não probabilística por conveniência.</li>
+        <li>As análises inferenciais são exploratórias.</li>
+        <li>Correlação não demonstra causalidade.</li>
+        <li>Respostas abertas exigem revisão humana.</li>
+        <li>O relatório final precisa de revisão da equipe.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="importar" class="page">
+  <div class="grid-2">
+    <div class="card">
+      <span class="eyebrow">Etapa 1</span>
+      <h2>Importar questionário</h2>
+      <p>Exporte o Google Forms em CSV e importe aqui.</p>
+      <label class="upload-zone">
+        <input id="questionnaireFile" type="file" accept=".csv,text/csv">
+        <strong>Selecionar CSV do questionário</strong>
+        <span>Compatível com vírgula, ponto e vírgula ou tabulação</span>
+      </label>
+      <div class="inline-actions">
+        <button id="loadQuestionnaireSample" class="secondary">Carregar exemplo</button>
+        <button id="downloadQuestionnaireTemplate" class="ghost-dark">Baixar cabeçalho esperado</button>
       </div>
-
-      <div class="card">
-        <h3>Validação automática</h3>
-        <div id="validationBox" class="validation empty">Importe um CSV para verificar as colunas.</div>
+      <div id="questionnaireImportStatus" class="status neutral">Nenhum questionário importado.</div>
+    </div>
+    <div class="card">
+      <span class="eyebrow">Etapa 2</span>
+      <h2>Importar Instagram Insights</h2>
+      <p>Use uma publicação por linha.</p>
+      <label class="upload-zone">
+        <input id="insightsFile" type="file" accept=".csv,text/csv">
+        <strong>Selecionar CSV dos Insights</strong>
+        <span>Data, tema, formato, alcance e interações</span>
+      </label>
+      <div class="inline-actions">
+        <button id="loadInsightsSample" class="secondary">Carregar exemplo</button>
+        <button id="downloadInsightsTemplate" class="ghost-dark">Baixar modelo</button>
       </div>
+      <div id="insightsImportStatus" class="status neutral">Nenhum arquivo de Insights importado.</div>
+    </div>
+  </div>
 
-      <div class="card">
-        <h3>Backup</h3>
-        <div class="actions">
-          <button id="exportBackup">Exportar backup JSON</button>
-          <label class="file-btn secondary-label">
-            <input id="backupFile" type="file" accept=".json,application/json" />
-            Restaurar backup
-          </label>
-        </div>
+  <div class="card">
+    <div class="card-title-row">
+      <div>
+        <span class="eyebrow">Validação</span>
+        <h2>Correspondência das perguntas</h2>
       </div>
-    </section>
+      <button id="autoMapBtn" class="secondary">Reconhecer novamente</button>
+    </div>
+    <p>O aplicativo tenta reconhecer automaticamente as colunas. Ajuste manualmente caso necessário.</p>
+    <div id="mappingGrid" class="mapping-grid"></div>
+  </div>
 
-    <section id="questionario" class="panel">
-      <div class="summary-grid" id="summaryCards"></div>
+  <div class="card">
+    <h2>Backup do projeto</h2>
+    <div class="inline-actions">
+      <button id="exportBackupBtn">Exportar backup completo</button>
+      <label class="button-like secondary">
+        <input id="restoreBackupFile" type="file" accept=".json,application/json">
+        Restaurar backup
+      </label>
+      <button id="resetProjectBtn" class="danger">Apagar projeto local</button>
+    </div>
+  </div>
+</section>
 
-      <div class="card">
-        <div class="card-header">
-          <h2>Tabelas do questionário</h2>
-          <button id="exportTables">Exportar tabelas CSV</button>
-        </div>
-        <div id="tablesContainer" class="tables-stack"></div>
+<section id="limpeza" class="page">
+  <div class="card">
+    <div class="card-title-row">
+      <div>
+        <span class="eyebrow">Auditoria</span>
+        <h2>Qualidade e inclusão dos registros</h2>
       </div>
+      <button id="reprocessBtn">Reprocessar banco</button>
+    </div>
+    <div id="qualityCards" class="metric-grid"></div>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Regras automáticas</h3>
+      <label class="switch-row"><input id="ruleConsent" type="checkbox" checked> Incluir somente quem consentiu</label>
+      <label class="switch-row"><input id="ruleAge" type="checkbox" checked> Exigir faixa etária válida (18 anos ou mais)</label>
+      <label class="switch-row"><input id="ruleCore" type="checkbox"> Exigir respostas de clareza e confiança</label>
+      <label class="switch-row"><input id="ruleDuplicates" type="checkbox"> Sinalizar possíveis duplicidades por carimbo de data/hora</label>
+      <p class="muted">As regras não apagam o banco bruto. Elas apenas definem o banco analítico.</p>
+    </div>
+    <div class="card">
+      <h3>Registro de processamento</h3>
+      <div id="processingLog" class="log-box"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Prévia anonimizada do banco analítico</h3>
+    <div id="analyticPreview" class="table-scroll"></div>
+  </div>
+</section>
 
-      <div class="card">
-        <h2>Gráficos</h2>
-        <div id="chartsContainer" class="charts-grid"></div>
+<section id="questionario" class="page">
+  <div id="questionnaireMetrics" class="metric-grid"></div>
+
+  <div class="card">
+    <div class="card-title-row">
+      <div>
+        <span class="eyebrow">Resultados descritivos</span>
+        <h2>Tabelas automáticas</h2>
       </div>
+      <button id="exportTablesBtn">Exportar tabelas em CSV</button>
+    </div>
+    <div id="questionnaireTables"></div>
+  </div>
 
-      <div class="card">
-        <h2>Análises estatísticas</h2>
-        <p class="muted">Como a amostra é não probabilística por conveniência, o aplicativo prioriza estatística descritiva. A correlação de Spearman é apresentada como análise exploratória.</p>
-        <div id="statsContainer"></div>
+  <div class="card">
+    <h2>Gráficos automáticos</h2>
+    <div id="questionnaireCharts" class="chart-grid"></div>
+  </div>
+
+  <div class="card">
+    <h2>Escalas de clareza e confiança</h2>
+    <div id="scaleStats"></div>
+  </div>
+
+  <div class="card">
+    <h2>Respostas abertas</h2>
+    <p class="muted">Classifique manualmente as sugestões. A resposta original não é alterada.</p>
+    <div class="inline-actions">
+      <input id="openSearch" placeholder="Filtrar respostas abertas">
+      <button id="exportOpenBtn" class="secondary">Exportar respostas abertas</button>
+    </div>
+    <div id="openAnswersTable" class="table-scroll"></div>
+  </div>
+</section>
+
+<section id="cruzamentos" class="page">
+  <div class="card">
+    <span class="eyebrow">Análise exploratória</span>
+    <h2>Cruzamentos e associações</h2>
+    <div class="analysis-controls">
+      <label>Variável das linhas
+        <select id="crossRow"></select>
+      </label>
+      <label>Variável das colunas
+        <select id="crossCol"></select>
+      </label>
+      <button id="runCrossBtn">Gerar cruzamento</button>
+    </div>
+    <div id="crossResult"></div>
+  </div>
+
+  <div class="card">
+    <h2>Correlações de Spearman</h2>
+    <div id="correlationTable"></div>
+  </div>
+</section>
+
+<section id="insights" class="page">
+  <div id="insightsMetrics" class="metric-grid"></div>
+
+  <div class="card">
+    <div class="card-title-row">
+      <div>
+        <span class="eyebrow">Desempenho</span>
+        <h2>Publicações importadas</h2>
       </div>
+      <button id="exportInsightsBtn">Exportar análise dos Insights</button>
+    </div>
+    <div id="insightsTable" class="table-scroll"></div>
+  </div>
 
-      <div class="card">
-        <h2>Sugestões de temas</h2>
-        <p class="muted">As respostas abertas permanecem intactas. A categorização científica deve ser revisada manualmente pelas pesquisadoras.</p>
-        <div id="openAnswers"></div>
+  <div class="grid-2">
+    <div class="card">
+      <h2>Comparação por formato</h2>
+      <div id="formatTable"></div>
+    </div>
+    <div class="card">
+      <h2>Comparação por tema</h2>
+      <div id="themeTable"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Melhores publicações</h2>
+    <div id="topPosts"></div>
+  </div>
+</section>
+
+<section id="relatorio" class="page">
+  <div class="card">
+    <div class="card-title-row">
+      <div>
+        <span class="eyebrow">Assistente científico</span>
+        <h2>Configuração do relatório</h2>
       </div>
-    </section>
-
-    <section id="insights" class="panel">
-      <div class="card">
-        <h2>Importar Instagram Insights</h2>
-        <p>Use um CSV com uma publicação por linha. Colunas recomendadas: Data, Tema, Formato, Curtidas, Comentários, Compartilhamentos, Salvamentos e Alcance.</p>
-        <div class="actions">
-          <label class="file-btn">
-            <input id="insightsFile" type="file" accept=".csv,text/csv" />
-            📊 Importar CSV dos Insights
-          </label>
-          <button id="downloadInsightsTemplate" class="secondary">Baixar modelo CSV</button>
-        </div>
-        <div id="insightsStatus" class="status">Nenhum arquivo de Insights importado.</div>
+      <div class="inline-actions">
+        <button id="generateReportBtn">Gerar/Atualizar</button>
+        <button id="printReportBtn" class="secondary">Salvar em PDF</button>
+        <button id="downloadReportBtn" class="ghost-dark">Baixar HTML</button>
       </div>
+    </div>
 
-      <div class="summary-grid" id="insightsCards"></div>
+    <div class="form-grid">
+      <label>Título
+        <input id="reportTitle" value="Relatório de análise do engajamento e da percepção do público">
+      </label>
+      <label>Período da coleta
+        <input id="collectionPeriod" placeholder="23/07/2026 a 09/08/2026">
+      </label>
+      <label>Período do Instagram Insights
+        <input id="insightsPeriod" placeholder="Informar período efetivamente aprovado e analisado">
+      </label>
+      <label>Nível de significância exploratório
+        <select id="alphaLevel">
+          <option value="0.05">5%</option>
+          <option value="0.01">1%</option>
+        </select>
+      </label>
+    </div>
 
-      <div class="card">
-        <h2>Desempenho das publicações</h2>
-        <div id="insightsTable"></div>
-      </div>
+    <label>Critérios e observações metodológicas
+      <textarea id="methodNotes" rows="4" placeholder="Ex.: critérios de inclusão, exclusão, período e decisões metodológicas."></textarea>
+    </label>
+  </div>
 
-      <div class="card">
-        <h2>Comparação por formato</h2>
-        <div id="formatAnalysis"></div>
-      </div>
-    </section>
+  <article id="reportPreview" class="report-paper" contenteditable="true">
+    <h1>Relatório científico</h1>
+    <p>Importe os dados e clique em <strong>Gerar/Atualizar</strong>.</p>
+  </article>
+</section>
 
-    <section id="relatorio" class="panel">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2>Relatório científico assistido</h2>
-            <p class="muted">O texto é preenchido a partir dos dados importados e permanece editável.</p>
-          </div>
-          <div class="actions">
-            <button id="generateReport">Gerar/Atualizar relatório</button>
-            <button id="printReport" class="secondary">Imprimir / Salvar em PDF</button>
-            <button id="downloadReport" class="secondary">Baixar HTML</button>
-          </div>
-        </div>
+<section id="ajuda" class="page">
+  <div class="card">
+    <h2>Como usar</h2>
+    <ol class="help-steps">
+      <li>No Google Forms, abra <strong>Respostas → três pontos → Fazer download das respostas (.csv)</strong>.</li>
+      <li>Importe o arquivo na aba <strong>Importar</strong>.</li>
+      <li>Confira o reconhecimento das perguntas.</li>
+      <li>Revise as regras em <strong>Qualidade dos dados</strong>.</li>
+      <li>Analise tabelas, gráficos e cruzamentos.</li>
+      <li>Importe os dados do Instagram Insights.</li>
+      <li>Gere o relatório científico e revise o texto.</li>
+      <li>Exporte um backup antes de fechar o projeto.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h2>Publicação no GitHub Pages</h2>
+    <ol class="help-steps">
+      <li>Crie um repositório público ou privado compatível com GitHub Pages.</li>
+      <li>Envie todos os arquivos mantendo as pastas.</li>
+      <li>Abra <strong>Settings → Pages</strong>.</li>
+      <li>Escolha <strong>Deploy from a branch</strong>.</li>
+      <li>Selecione a branch <strong>main</strong> e a pasta <strong>/root</strong>.</li>
+      <li>Aguarde o endereço do aplicativo.</li>
+    </ol>
+  </div>
+  <div class="card warning">
+    <h2>Segurança</h2>
+    <p>Não publique bancos de dados no GitHub. O repositório deve conter somente o código do aplicativo. Os dados devem permanecer no dispositivo ou em armazenamento institucional protegido.</p>
+  </div>
+</section>
+</main>
 
-        <div class="report-fields">
-          <label>Título do relatório
-            <input id="reportTitle" value="Relatório de análise do engajamento e da percepção do público" />
-          </label>
-          <label>Período de coleta
-            <input id="collectionPeriod" placeholder="Ex.: 23/07/2026 a 09/08/2026" />
-          </label>
-          <label>Observações metodológicas
-            <textarea id="methodNotes" rows="3" placeholder="Registre critérios de inclusão, exclusão e período efetivamente analisado."></textarea>
-          </label>
-        </div>
+<footer>
+  <p>PIBIC Ultra • apoio à pesquisa em saúde digital • análise local e offline</p>
+</footer>
 
-        <article id="reportPreview" class="report" contenteditable="true" aria-label="Relatório científico editável">
-          <h1>Relatório científico</h1>
-          <p>Importe os dados e clique em “Gerar/Atualizar relatório”.</p>
-        </article>
-      </div>
-    </section>
-  </main>
-
-  <footer>
-    <p>Aplicativo local para apoio à bolsista PIBIC. Não substitui a revisão da orientadora e da coorientadora.</p>
-  </footer>
-
-  <script src="app.js"></script>
+<div id="toast" class="toast" role="status"></div>
+<script src="./app.js"></script>
 </body>
 </html>

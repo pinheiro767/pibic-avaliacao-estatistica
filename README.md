@@ -1,43 +1,36 @@
-# PIBIC Saúde Digital — PWA
+# PIBIC Ultra — Saúde Digital
 
-Aplicativo PWA para a bolsista Mariana organizar e analisar:
+PWA offline e local para:
 
-1. respostas do questionário exportadas do Google Forms em CSV;
-2. métricas do Instagram Insights em CSV;
-3. tabelas, gráficos e estatística descritiva;
-4. relatório científico inicial preenchido automaticamente.
+- importar CSV do Google Forms;
+- reconhecer e mapear as perguntas aprovadas;
+- criar banco analítico sem apagar o banco bruto;
+- registrar exclusões e qualidade dos dados;
+- gerar tabelas, gráficos e estatística descritiva;
+- calcular correlações exploratórias de Spearman;
+- criar cruzamentos, qui-quadrado exploratório e V de Cramér;
+- organizar respostas abertas com categorização manual;
+- importar Instagram Insights;
+- comparar desempenho por formato e tema;
+- gerar relatório científico editável;
+- salvar PDF pelo recurso de impressão;
+- fazer backup e restauração do projeto;
+- funcionar como PWA offline.
 
-## Privacidade
+## Publicar no GitHub Pages
 
-Os arquivos são processados localmente no navegador. O aplicativo não envia dados para servidor.
+1. Descompacte o ZIP.
+2. Crie um repositório.
+3. Envie todos os arquivos e pastas.
+4. Abra **Settings → Pages**.
+5. Selecione **Deploy from a branch**.
+6. Escolha `main` e `/root`.
+7. Salve.
 
-## Como exportar o questionário
+## Segurança
 
-Google Forms → Respostas → três pontos → Fazer download das respostas (.csv).
+Não envie arquivos de respostas ao GitHub. O aplicativo processa os dados localmente no navegador.
 
-## Como publicar no GitHub Pages
+## Limites metodológicos
 
-1. Crie um repositório no GitHub.
-2. Envie todos os arquivos mantendo a estrutura.
-3. Abra Settings → Pages.
-4. Em Source, selecione Deploy from a branch.
-5. Escolha a branch `main` e a pasta `/root`.
-6. Salve e aguarde o endereço do site.
-
-## Estrutura
-
-- `index.html`
-- `style.css`
-- `app.js`
-- `manifest.webmanifest`
-- `sw.js`
-- `assets/icon-192.svg`
-- `assets/icon-512.svg`
-
-## Atenção metodológica
-
-- O app não altera as perguntas do questionário.
-- A amostra é por conveniência; por isso, a análise principal é descritiva.
-- A correlação de Spearman é exploratória e não demonstra causalidade.
-- A classificação das respostas abertas deve ser revisada manualmente.
-- A versão final do relatório precisa ser revisada pela orientadora e pela coorientadora.
+A análise inferencial é exploratória. A amostra é por conveniência. A conclusão final precisa de revisão da orientadora e da coorientadora.
