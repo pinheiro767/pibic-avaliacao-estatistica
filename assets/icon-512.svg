@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="96" fill="#5b3cc4"/>
+<circle cx="256" cy="210" r="120" fill="#fff" opacity=".95"/>
+<path d="M170 215c25-75 147-75 172 0M185 275c40 35 102 35 142 0" fill="none" stroke="#13a6a6" stroke-width="28" stroke-linecap="round"/>
+<rect x="110" y="365" width="292" height="52" rx="26" fill="#fff"/>
+<text x="256" y="401" text-anchor="middle" font-family="Arial" font-size="32" font-weight="700" fill="#5b3cc4">PIBIC</text>
+</svg>

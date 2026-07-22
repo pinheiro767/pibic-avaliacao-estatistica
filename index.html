@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#5b3cc4" />
+  <title>PIBIC Saúde Digital</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="assets/icon-192.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>PIBIC Saúde Digital</h1>
+      <p>Análise do questionário e do Instagram Insights</p>
+    </div>
+    <span class="privacy">🔒 Dados processados somente neste dispositivo</span>
+  </header>
+
+  <nav class="tabs" aria-label="Etapas do aplicativo">
+    <button class="tab active" data-target="importacao">1. Importar</button>
+    <button class="tab" data-target="questionario">2. Questionário</button>
+    <button class="tab" data-target="insights">3. Insights</button>
+    <button class="tab" data-target="relatorio">4. Relatório</button>
+  </nav>
+
+  <main>
+    <section id="importacao" class="panel active">
+      <div class="card hero">
+        <h2>Importar respostas do Google Forms</h2>
+        <p>Exporte as respostas como <strong>CSV</strong> no Google Forms e importe o arquivo abaixo. O aplicativo reconhece as perguntas aprovadas e não altera o questionário.</p>
+        <div class="actions">
+          <label class="file-btn">
+            <input id="csvFile" type="file" accept=".csv,text/csv" />
+            📥 Importar CSV do questionário
+          </label>
+          <button id="loadSample" class="secondary">Carregar exemplo</button>
+          <button id="clearData" class="danger">Limpar dados locais</button>
+        </div>
+        <div id="importStatus" class="status">Nenhum arquivo importado.</div>
+      </div>
+
+      <div class="card">
+        <h3>Validação automática</h3>
+        <div id="validationBox" class="validation empty">Importe um CSV para verificar as colunas.</div>
+      </div>
+
+      <div class="card">
+        <h3>Backup</h3>
+        <div class="actions">
+          <button id="exportBackup">Exportar backup JSON</button>
+          <label class="file-btn secondary-label">
+            <input id="backupFile" type="file" accept=".json,application/json" />
+            Restaurar backup
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <section id="questionario" class="panel">
+      <div class="summary-grid" id="summaryCards"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Tabelas do questionário</h2>
+          <button id="exportTables">Exportar tabelas CSV</button>
+        </div>
+        <div id="tablesContainer" class="tables-stack"></div>
+      </div>
+
+      <div class="card">
+        <h2>Gráficos</h2>
+        <div id="chartsContainer" class="charts-grid"></div>
+      </div>
+
+      <div class="card">
+        <h2>Análises estatísticas</h2>
+        <p class="muted">Como a amostra é não probabilística por conveniência, o aplicativo prioriza estatística descritiva. A correlação de Spearman é apresentada como análise exploratória.</p>
+        <div id="statsContainer"></div>
+      </div>
+
+      <div class="card">
+        <h2>Sugestões de temas</h2>
+        <p class="muted">As respostas abertas permanecem intactas. A categorização científica deve ser revisada manualmente pelas pesquisadoras.</p>
+        <div id="openAnswers"></div>
+      </div>
+    </section>
+
+    <section id="insights" class="panel">
+      <div class="card">
+        <h2>Importar Instagram Insights</h2>
+        <p>Use um CSV com uma publicação por linha. Colunas recomendadas: Data, Tema, Formato, Curtidas, Comentários, Compartilhamentos, Salvamentos e Alcance.</p>
+        <div class="actions">
+          <label class="file-btn">
+            <input id="insightsFile" type="file" accept=".csv,text/csv" />
+            📊 Importar CSV dos Insights
+          </label>
+          <button id="downloadInsightsTemplate" class="secondary">Baixar modelo CSV</button>
+        </div>
+        <div id="insightsStatus" class="status">Nenhum arquivo de Insights importado.</div>
+      </div>
+
+      <div class="summary-grid" id="insightsCards"></div>
+
+      <div class="card">
+        <h2>Desempenho das publicações</h2>
+        <div id="insightsTable"></div>
+      </div>
+
+      <div class="card">
+        <h2>Comparação por formato</h2>
+        <div id="formatAnalysis"></div>
+      </div>
+    </section>
+
+    <section id="relatorio" class="panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Relatório científico assistido</h2>
+            <p class="muted">O texto é preenchido a partir dos dados importados e permanece editável.</p>
+          </div>
+          <div class="actions">
+            <button id="generateReport">Gerar/Atualizar relatório</button>
+            <button id="printReport" class="secondary">Imprimir / Salvar em PDF</button>
+            <button id="downloadReport" class="secondary">Baixar HTML</button>
+          </div>
+        </div>
+
+        <div class="report-fields">
+          <label>Título do relatório
+            <input id="reportTitle" value="Relatório de análise do engajamento e da percepção do público" />
+          </label>
+          <label>Período de coleta
+            <input id="collectionPeriod" placeholder="Ex.: 23/07/2026 a 09/08/2026" />
+          </label>
+          <label>Observações metodológicas
+            <textarea id="methodNotes" rows="3" placeholder="Registre critérios de inclusão, exclusão e período efetivamente analisado."></textarea>
+          </label>
+        </div>
+
+        <article id="reportPreview" class="report" contenteditable="true" aria-label="Relatório científico editável">
+          <h1>Relatório científico</h1>
+          <p>Importe os dados e clique em “Gerar/Atualizar relatório”.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Aplicativo local para apoio à bolsista PIBIC. Não substitui a revisão da orientadora e da coorientadora.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
