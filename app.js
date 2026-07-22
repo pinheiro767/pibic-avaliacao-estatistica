@@ -31,21 +31,39 @@ const pct=(n,t)=>t?`${(100*n/t).toFixed(1).replace(".",",")}%`:"0,0%";
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400)}
 function download(name,content,type="text/plain;charset=utf-8"){const b=new Blob([content],{type});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function csvEscape(v){const s=String(v??"");return /[";\n,]/.test(s)?`"${s.replace(/"/g,'""')}"`:s}
-function parseCSV(text){
- text=text.replace(/^\uFEFF/,"");
- const first=(text.split(/\r?\n/)[0]||"");
- const candidates=[",",";","\t"];let delimiter=",",max=-1;
- for(const d of candidates){const c=(first.match(new RegExp(d==="|"?"\\|":d==="."?"\\.":d,"g"))||[]).length;if(c>max){max=c;delimiter=d}}
+function parseWithDelimiter(text,delimiter){
  const rows=[];let row=[],field="",quoted=false;
- for(let i=0;i<text.length;i++){const c=text[i],n=text[i+1];
+ for(let i=0;i<text.length;i++){
+   const c=text[i],n=text[i+1];
    if(c==='"'&&quoted&&n==='"'){field+='"';i++}
    else if(c==='"'){quoted=!quoted}
    else if(c===delimiter&&!quoted){row.push(field);field=""}
-   else if((c==="\n"||c==="\r")&&!quoted){if(c==="\r"&&n==="\n")i++;row.push(field);field="";if(row.some(x=>String(x).trim()))rows.push(row);row=[]}
-   else field+=c
+   else if((c==="\n"||c==="\r")&&!quoted){
+     if(c==="\r"&&n==="\n")i++;
+     row.push(field);field="";
+     if(row.some(x=>String(x).trim()!==""))rows.push(row);
+     row=[];
+   } else field+=c;
  }
- row.push(field);if(row.some(x=>String(x).trim()))rows.push(row);
+ row.push(field);
+ if(row.some(x=>String(x).trim()!==""))rows.push(row);
  return rows;
+}
+function parseCSV(text){
+ text=String(text||"").replace(/^\uFEFF/,"");
+ const candidates=[",",";","\t"];
+ let best=[];let bestScore=-Infinity;
+ for(const d of candidates){
+   const rows=parseWithDelimiter(text,d);
+   if(!rows.length)continue;
+   const widths=rows.slice(0,Math.min(rows.length,30)).map(r=>r.length);
+   const mode=widths.reduce((a,w)=>(a[w]=(a[w]||0)+1,a),{});
+   const modalWidth=Number(Object.entries(mode).sort((a,b)=>b[1]-a[1])[0]?.[0]||0);
+   const consistent=widths.filter(w=>w===modalWidth).length;
+   const score=(modalWidth>1?1000:0)+modalWidth*10+consistent-widths.length;
+   if(score>bestScore){bestScore=score;best=rows;}
+ }
+ return best;
 }
 function rowsToObjects(rows){if(rows.length<2)return{headers:rows[0]||[],data:[]};const headers=rows[0].map(x=>String(x).trim());return{headers,data:rows.slice(1).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??""])))}}
 function detectMapping(){const m={};for(const[k,meta]of Object.entries(FIELDS)){const hit=state.headers.find(h=>meta.needles.some(n=>norm(h).includes(norm(n))));if(hit)m[k]=hit}state.mapping=m}
@@ -65,7 +83,7 @@ function processData(){
    const obj={_id:`P${String(i+1).padStart(3,"0")}`,...r};
    reasons.length?excluded.push({...obj,_reason:reasons.join("; ")}):analytic.push(obj)
  });
- state.analytic=analytic;state.excluded=excluded;save();renderAll();
+ state.analytic=analytic;state.excluded=excluded;renderAll();save();
 }
 function stats(vals){const x=vals.filter(Number.isFinite).sort((a,b)=>a-b);if(!x.length)return null;const n=x.length,mean=x.reduce((a,b)=>a+b,0)/n,median=n%2?x[(n-1)/2]:(x[n/2-1]+x[n/2])/2,variance=n>1?x.reduce((s,v)=>s+(v-mean)**2,0)/(n-1):0;const q=p=>{const pos=(n-1)*p,lo=Math.floor(pos),hi=Math.ceil(pos);return x[lo]+(x[hi]-x[lo])*(pos-lo)};return{n,mean,median,sd:Math.sqrt(variance),min:x[0],max:x[n-1],q1:q(.25),q3:q(.75)}}
 function countBy(key,data=state.analytic){const c={};for(const r of data){const v=mapValue(r,key)||"Não informado";c[v]=(c[v]||0)+1}return c}
@@ -177,10 +195,51 @@ function generateReport(){
  <h2>8. Conclusão</h2><p>[Preencher após revisão conjunta da bolsista, orientadora e coorientadora.]</p>`;
  renderDashboard();toast("Relatório atualizado")
 }
-function save(){localStorage.setItem("pibicUltraState",JSON.stringify(state));$("saveIndicator").textContent="● Salvo localmente"}
+function save(){
+ try{
+   localStorage.setItem("pibicUltraState",JSON.stringify(state));
+   $("saveIndicator").textContent="● Salvo localmente";
+ }catch(err){
+   console.warn("Não foi possível salvar no armazenamento local:",err);
+   $("saveIndicator").textContent="● Dados carregados (sem backup local)";
+   toast("Dados exibidos, mas o navegador não conseguiu salvá-los localmente");
+ }
+}
 function load(){try{const s=JSON.parse(localStorage.getItem("pibicUltraState")||"null");if(s)Object.assign(state,s)}catch(e){console.warn(e)}}
-function importQuestionnaire(text,name){const p=rowsToObjects(parseCSV(text));state.headers=p.headers;state.raw=p.data;detectMapping();processData();toast(`${name}: questionário importado`)}
-function importInsights(text,name){const p=rowsToObjects(parseCSV(text));state.insights=p.data.map(normalizeInsightRow).filter(r=>r.data||r.tema||r.formato||r.alcance||r.interacoes);save();renderAll();toast(`${name}: Insights importados`)}
+function importQuestionnaire(text,name){
+ try{
+   const rows=parseCSV(text);
+   const p=rowsToObjects(rows);
+   if(!p.headers.length||!p.data.length)throw new Error("O arquivo não contém cabeçalho e respostas reconhecíveis.");
+   state.headers=p.headers;
+   state.raw=p.data;
+   detectMapping();
+   processData();
+   $("questionnaireImportStatus").className="status ok";
+   $("questionnaireImportStatus").innerHTML=`<strong>${esc(name)}</strong>: ${state.raw.length} respostas lidas, ${state.headers.length} colunas e ${state.analytic.length} registros incluídos. Abra <strong>Qualidade dos dados</strong> e <strong>Questionário</strong>.`;
+   toast(`${name}: questionário importado`);
+ }catch(err){
+   console.error(err);
+   $("questionnaireImportStatus").className="status error";
+   $("questionnaireImportStatus").textContent=`Falha ao ler ${name}: ${err.message}`;
+   toast("Não foi possível interpretar o arquivo");
+ }
+}
+function importInsights(text,name){
+ try{
+   const p=rowsToObjects(parseCSV(text));
+   if(!p.headers.length)throw new Error("Cabeçalho não reconhecido.");
+   state.insights=p.data.map(normalizeInsightRow).filter(r=>r.data||r.tema||r.formato||r.alcance||r.interacoes);
+   renderAll();save();
+   $("insightsImportStatus").className="status ok";
+   $("insightsImportStatus").innerHTML=`<strong>${esc(name)}</strong>: ${state.insights.length} publicações importadas.`;
+   toast(`${name}: Insights importados`);
+ }catch(err){
+   console.error(err);
+   $("insightsImportStatus").className="status error";
+   $("insightsImportStatus").textContent=`Falha ao ler ${name}: ${err.message}`;
+ }
+}
 function sampleQuestionnaire(){return`Carimbo de data/hora,E-mail,CAMPO DE ACEITE: Li e compreendi os termos acima e aceito participar voluntariamente,Qual é o seu gênero?,Qual é sua faixa etária?,Qual é o seu nível de escolaridade mais alto?,Em qual das regiões geográficas do Brasil você reside atualmente?,Com que frequência você interage com os posts de saúde reprodutiva da página?,Em uma escala de 1 a 5 quão clara e fácil de entender é a comunicação visual e textual da página?,Em uma escala de 1 a 5 o quanto você confia na veracidade e precisão científica das informações?,Você considera que o conteúdo da página influenciou positivamente sua atitude ou tomada de decisão?,Qual formato de conteúdo você considera mais eficaz?,Qual tema de saúde reprodutiva você gostaria que fosse abordado?
 22/07/2026 10:00,,Sim compreendi e consinto em participar.,Feminino,25 a 34 anos,Ensino Superior completo/incompleto,Sul,Semanalmente,5,5,Sim muito,Carrossel de imagens,Contracepção
 22/07/2026 10:15,,Sim compreendi e consinto em participar.,Masculino,18 a 24 anos,Ensino Superior completo/incompleto,Sul,Mensalmente,4,4,Sim moderadamente,Reel,Prevenção de IST
