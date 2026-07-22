@@ -82,7 +82,7 @@ function renderMapping(){
  document.querySelectorAll("[data-map]").forEach(sel=>{sel.value=state.mapping[sel.dataset.map]||"";sel.onchange=()=>{state.mapping[sel.dataset.map]=sel.value;processData()}});
 }
 function renderDashboard(){
- const cs=stats(state.analytic.map(r=>scale(mapValue(r,"clarity")))),ts=stats(state.analytic.map(r=>scale(mapValue(r,"trust")));
+ const cs=stats(state.analytic.map(r=>scale(mapValue(r,"clarity")))),ts=stats(state.analytic.map(r=>scale(mapValue(r,"trust"))));
  $("dashboardCards").innerHTML=[metric("Registros brutos",state.raw.length),metric("Participantes incluídos",state.analytic.length),metric("Excluídos",state.excluded.length),metric("Publicações do Instagram",state.insights.length),metric("Clareza média",fmt(cs?.mean)),metric("Confiança média",fmt(ts?.mean))].join("");
  const steps=[["Questionário importado",state.raw.length>0],["Mapeamento conferido",["consent","gender","age","clarity","trust"].every(k=>state.mapping[k])],["Banco analítico criado",state.analytic.length>0],["Insights importados",state.insights.length>0],["Relatório disponível",$("reportPreview").textContent.includes("Foram analisadas")]];
  $("workflowStatus").innerHTML=steps.map(([t,d])=>`<div class="check-item ${d?"done":""}"><span>${d?"✓":"○"}</span>${t}</div>`).join("");
@@ -97,7 +97,7 @@ function renderQuality(){
  $("analyticPreview").innerHTML=state.analytic.length?`<table><thead><tr>${cols.map(c=>`<th>${esc(FIELDS[c]?.label||c)}</th>`).join("")}</tr></thead><tbody>${state.analytic.slice(0,50).map(r=>`<tr>${cols.map(c=>`<td>${esc(c==="_id"?r._id:mapValue(r,c))}</td>`).join("")}</tr>`).join("")}</tbody></table><p class="muted">Prévia limitada aos primeiros 50 registros.</p>`:"<p>Sem banco analítico.</p>";
 }
 function renderQuestionnaire(){
- const cs=stats(state.analytic.map(r=>scale(mapValue(r,"clarity")))),ts=stats(state.analytic.map(r=>scale(mapValue(r,"trust")));
+ const cs=stats(state.analytic.map(r=>scale(mapValue(r,"clarity")))),ts=stats(state.analytic.map(r=>scale(mapValue(r,"trust"))));
  const influence=countBy("influence"),positive=Object.entries(influence).filter(([k])=>norm(k).startsWith("sim")).reduce((s,[,v])=>s+v,0);
  $("questionnaireMetrics").innerHTML=[metric("Participantes",state.analytic.length),metric("Clareza média",fmt(cs?.mean),cs?`mediana ${fmt(cs.median)}`:""),metric("Confiança média",fmt(ts?.mean),ts?`mediana ${fmt(ts.median)}`:""),metric("Influência positiva",pct(positive,state.analytic.length))].join("");
  const specs=[["Tabela 1. Gênero","gender"],["Tabela 2. Faixa etária","age"],["Tabela 3. Escolaridade","education"],["Tabela 4. Região","region"],["Tabela 5. Frequência de interação","frequency"],["Tabela 6. Clareza","clarity"],["Tabela 7. Confiança","trust"],["Tabela 8. Influência no autocuidado","influence"],["Tabela 9. Formato mais eficaz","format"]];
