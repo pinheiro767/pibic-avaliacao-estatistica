@@ -45,6 +45,7 @@ function parseWithDelimiter(text,delimiter){
      row=[];
    } else field+=c;
  }
+ if(quoted)throw Error("CSV com aspas não fechadas.");
  row.push(field);
  if(row.some(x=>String(x).trim()!==""))rows.push(row);
  return rows;
@@ -180,7 +181,7 @@ function renderInsights(){
  const top=state.insights.filter(r=>Number.isFinite(r.taxa)).sort((a,b)=>b.taxa-a.taxa).slice(0,5);
  $("topPosts").innerHTML=top.length?`<table><thead><tr><th>Posição</th><th>Data</th><th>Tema</th><th>Formato</th><th>Taxa/alcance</th></tr></thead><tbody>${top.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.data)}</td><td>${esc(r.tema)}</td><td>${esc(r.formato)}</td><td>${Number.isFinite(r.taxa)?fmt(r.taxa)+"%":"—"}</td></tr>`).join("")}</tbody></table>`:"<p>Sem dados.</p>";
 }
-function renderAll(){renderDashboard();renderMapping();renderQuality();renderQuestionnaire();renderCorrelations();renderInsights();updateImportStatus()}
+function renderAll(){renderDashboard();renderMapping();renderQuality();renderQuestionnaire();renderCross();renderCorrelations();renderInsights();updateImportStatus()}
 function updateImportStatus(){
  $("questionnaireImportStatus").className=`status ${state.raw.length?"ok":"neutral"}`;$("questionnaireImportStatus").textContent=state.raw.length?`${state.raw.length} linhas importadas; ${state.analytic.length} incluídas no banco analítico.`:"Nenhum questionário importado.";
  $("insightsImportStatus").className=`status ${state.insights.length?"ok":"neutral"}`;$("insightsImportStatus").textContent=state.insights.length?`${state.insights.length} publicações importadas.`:"Nenhum arquivo de Insights importado.";
@@ -216,6 +217,7 @@ function generateReport(){
  reportReady=true;renderDashboard();toast("Relatório atualizado")
 }
 function save(){
+ if(loadFailed)return;
  try{
    localStorage.setItem("pibicUltraState",JSON.stringify(state));
    $("saveIndicator").textContent="● Salvo localmente";
@@ -225,7 +227,17 @@ function save(){
    toast("Dados exibidos, mas o navegador não conseguiu salvá-los localmente");
  }
 }
-function load(){try{const s=JSON.parse(localStorage.getItem("pibicUltraState")||"null");if(s)Object.assign(state,s)}catch(e){console.warn(e)}}
+function validatedBackup(b){
+ if(!b||b.version!==STATE_VERSION||!Array.isArray(b.raw)||!Array.isArray(b.headers)||!Array.isArray(b.insights)||!b.mapping||!b.rules||!b.categories)throw Error("Formato inválido");
+ if(b.headers.some(h=>typeof h!=="string"||!h.trim())||new Set(b.headers.map(norm)).size!==b.headers.length)throw Error("Cabeçalhos inválidos");
+ if(b.raw.some(x=>!x||typeof x!=="object"||Array.isArray(x)))throw Error("Registros inválidos");
+ const rules={};for(const k of ["consent","age","core","duplicates"]){if(typeof b.rules[k]!=="boolean")throw Error("Regras inválidas");rules[k]=b.rules[k]}
+ const mapping={};for(const k of Object.keys(FIELDS)){if(b.headers.includes(b.mapping[k]))mapping[k]=b.mapping[k]}
+ const insights=b.insights.map(x=>{if(!x||!["curtidas","comentarios","compartilhamentos","salvamentos","alcance"].every(k=>Number.isSafeInteger(x[k])&&x[k]>=0))throw Error("Insights inválidos");const interacoes=x.curtidas+x.comentarios+x.compartilhamentos+x.salvamentos;if(!Number.isSafeInteger(interacoes))throw Error("Total inválido");return {...x,interacoes,taxa:x.alcance>0?100*interacoes/x.alcance:NaN}});
+ return {raw:b.raw,headers:b.headers,mapping,rules,insights,categories:Object.fromEntries(Object.entries(b.categories).filter(([k,v])=>/^P\d+$/.test(k)&&typeof v==="string")),questionnaireSample:b.questionnaireSample===true,insightsSample:b.insightsSample===true};
+}
+let loadFailed=false;
+function load(){try{const b=JSON.parse(localStorage.getItem("pibicUltraState")||"null");if(b)Object.assign(state,validatedBackup(b))}catch(e){loadFailed=true;console.warn(e);$("saveIndicator").textContent="● Dados locais não reconhecidos; exporte ou revise o armazenamento antes de reiniciar.";toast("Não foi possível restaurar os dados locais. A cópia anterior foi preservada.")}}
 function importQuestionnaire(text,name){
  try{
    const rows=parseCSV(text);
@@ -291,7 +303,7 @@ $("exportInsightsBtn").onclick=()=>{const out=["Data;Tema;Formato;Curtidas;Comen
 $("downloadInsightsTemplate").onclick=()=>download("modelo_instagram_insights.csv","\uFEFFData;Tema;Formato;Curtidas;Comentários;Compartilhamentos;Salvamentos;Alcance\n","text/csv;charset=utf-8");
 $("downloadQuestionnaireTemplate").onclick=()=>download("cabecalho_questionario_esperado.csv","\uFEFF"+sampleQuestionnaire().split("\n")[0]+"\n","text/csv;charset=utf-8");
 $("exportBackupBtn").onclick=()=>{if(confirm("O backup completo pode conter e-mails e respostas sensíveis. Guarde em local institucional protegido. Exportar?"))download("backup_pibic_ultra.json",JSON.stringify(state,null,2),"application/json")};
-$("restoreBackupFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const b=JSON.parse(await f.text());if(!b||b.version!==STATE_VERSION||!Array.isArray(b.raw)||!Array.isArray(b.headers)||!Array.isArray(b.insights)||!b.mapping||!b.rules||!b.categories||b.raw.some(x=>!x||typeof x!=="object"||Array.isArray(x)))throw Error("Formato inválido");for(const k of ["raw","headers","mapping","insights","rules","categories","questionnaireSample","insightsSample"])state[k]=b[k];["ruleConsent","ruleAge","ruleCore","ruleDuplicates"].forEach((id,i)=>$(id).checked=!!state.rules[["consent","age","core","duplicates"][i]]);processData();toast("Backup restaurado")}catch{toast("Backup inválido")}};
+$("restoreBackupFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const b=validatedBackup(JSON.parse(await f.text()));Object.assign(state,b);loadFailed=false;["ruleConsent","ruleAge","ruleCore","ruleDuplicates"].forEach((id,i)=>$(id).checked=!!state.rules[["consent","age","core","duplicates"][i]]);processData();toast("Backup restaurado")}catch{toast("Backup inválido")}};
 $("resetProjectBtn").onclick=()=>{if(confirm("Apagar todos os dados locais deste projeto?")){localStorage.removeItem("pibicUltraState");location.reload()}};
 $("generateReportBtn").onclick=generateReport;$("printReportBtn").onclick=()=>{if(reportReady)window.print();else toast("Gere o relatório atualizado primeiro")};
 $("downloadReportBtn").onclick=()=>reportReady?download("relatorio_pibic_ultra.html",`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório PIBIC</title><style>body{font-family:Arial;max-width:900px;margin:40px auto;line-height:1.55;color:#242133}h1,h2{color:#3b237e}table{border-collapse:collapse;width:100%;margin:12px 0 24px}th,td{border:1px solid #bbb;padding:8px}th{background:#eee}.report-figures-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.report-figure{margin:16px 0;padding:14px;border:1px solid #ddd9eb;border-radius:12px;break-inside:avoid}.report-figure figcaption{margin-bottom:12px}.report-bar-row{display:grid;grid-template-columns:minmax(120px,1fr) 2fr 90px;gap:8px;align-items:center;margin:8px 0;font-size:13px}.report-bar-track{height:18px;background:#ece8f5;border-radius:99px;overflow:hidden}.report-bar-fill{height:100%;background:#5b3cc4;border-radius:99px}@media(max-width:700px){.report-figures-grid{grid-template-columns:1fr}.report-bar-row{grid-template-columns:1fr}}@media print{.report-figure{page-break-inside:avoid}}</style><body>${$("reportPreview").innerHTML}</body></html>`,"text/html;charset=utf-8"):toast("Gere o relatório atualizado primeiro");
