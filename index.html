@@ -141,7 +141,7 @@
       <label class="switch-row"><input id="ruleConsent" type="checkbox" checked> Incluir somente quem consentiu</label>
       <label class="switch-row"><input id="ruleAge" type="checkbox" checked> Exigir faixa etária válida (18 anos ou mais)</label>
       <label class="switch-row"><input id="ruleCore" type="checkbox"> Exigir respostas de clareza e confiança</label>
-      <label class="switch-row"><input id="ruleDuplicates" type="checkbox"> Sinalizar possíveis duplicidades por carimbo de data/hora</label>
+      <label class="switch-row"><input id="ruleDuplicates" type="checkbox"> Excluir possíveis duplicidades por carimbo de data/hora (revisar antes de aplicar)</label>
       <p class="muted">As regras não apagam o banco bruto. Elas apenas definem o banco analítico.</p>
     </div>
     <div class="card">
@@ -267,12 +267,7 @@
       <label>Período do Instagram Insights
         <input id="insightsPeriod" placeholder="Informar período efetivamente aprovado e analisado">
       </label>
-      <label>Nível de significância exploratório
-        <select id="alphaLevel">
-          <option value="0.05">5%</option>
-          <option value="0.01">1%</option>
-        </select>
-      </label>
+      <p class="muted">Cruzamentos e correlações exploratórios: este aplicativo não calcula p-valores.</p>
     </div>
 
     <label>Critérios e observações metodológicas
@@ -313,7 +308,7 @@
   </div>
   <div class="card warning">
     <h2>Segurança</h2>
-    <p>Não publique bancos de dados no GitHub. O repositório deve conter somente o código do aplicativo. Os dados devem permanecer no dispositivo ou em armazenamento institucional protegido.</p>
+    <p>Não publique bancos de dados no GitHub. O aplicativo mantém dados brutos, inclusive eventuais e-mails, no armazenamento local do navegador, sem criptografia própria. Use dispositivo e perfil exclusivos e protegidos; evite importar identificadores desnecessários. O backup completo e as respostas abertas podem conter informações sensíveis. Não compartilhe sem autorização e revisão de anonimização.</p>
   </div>
 </section>
 </main>
