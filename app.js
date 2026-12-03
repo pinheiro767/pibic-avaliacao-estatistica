@@ -30,7 +30,7 @@ const fmt=(v,d=2)=>Number.isFinite(v)?v.toFixed(d).replace(".",","):"—";
 const pct=(n,t)=>t?`${(100*n/t).toFixed(1).replace(".",",")}%`:"0,0%";
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400)}
 function download(name,content,type="text/plain;charset=utf-8"){const b=new Blob([content],{type});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-function csvEscape(v){const s=String(v??"");return /[";\n,]/.test(s)?`"${s.replace(/"/g,'""')}"`:s}
+function csvEscape(v){let s=String(v??"");if(/^[\s\uFEFF]*[=+@-]/.test(s))s="\u0027"+s;return /[";\r\n,]/.test(s)?`"${s.replace(/"/g,'""')}"`:s}
 function parseWithDelimiter(text,delimiter){
  const rows=[];let row=[],field="",quoted=false;
  for(let i=0;i<text.length;i++){
@@ -45,6 +45,7 @@ function parseWithDelimiter(text,delimiter){
      row=[];
    } else field+=c;
  }
+ if(quoted)throw Error("CSV com aspas não fechadas.");
  row.push(field);
  if(row.some(x=>String(x).trim()!==""))rows.push(row);
  return rows;
@@ -65,28 +66,28 @@ function parseCSV(text){
  }
  return best;
 }
-function rowsToObjects(rows){if(rows.length<2)return{headers:rows[0]||[],data:[]};const headers=rows[0].map(x=>String(x).trim());return{headers,data:rows.slice(1).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??""])))}}
+function rowsToObjects(rows){const headers=(rows[0]||[]).map(x=>String(x).trim());if(!headers.length||headers.some(h=>!h)||new Set(headers.map(norm)).size!==headers.length)throw Error("Cabeçalhos vazios ou duplicados.");if(rows.slice(1).some(r=>r.length!==headers.length))throw Error("CSV com linhas de comprimento diferente do cabeçalho. Confira separadores e aspas.");return{headers,data:rows.slice(1).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]])))}}
 function detectMapping(){const m={};for(const[k,meta]of Object.entries(FIELDS)){const hit=state.headers.find(h=>meta.needles.some(n=>norm(h).includes(norm(n))));if(hit)m[k]=hit}state.mapping=m}
-function consentOK(v){const s=norm(v);return s.startsWith("sim")||s.includes("consinto")||s.includes("aceito")}
-function ageOK(v){return ["18 a 24","25 a 34","35 a 44","45 a 54","55"].some(x=>norm(v).includes(norm(x)))}
-function scale(v){const m=String(v??"").match(/[1-5]/);return m?Number(m[0]):NaN}
+function consentOK(v){const s=norm(v);if(!s||/\b(?:nao|recuso|discordo|rejeito)\b/.test(s))return false;return /^(?:sim\b|(?:li e compreendi[^.]*\b)?(?:consinto|aceito)\b)/.test(s);}
+function ageOK(v){const s=norm(v);return /^(?:18\s*(?:a|-|–)\s*24|25\s*(?:a|-|–)\s*34|35\s*(?:a|-|–)\s*44|45\s*(?:a|-|–)\s*54)(?:\s*anos)?$/.test(s)||/^55\s*(?:anos\s*)?(?:ou mais|\+|e mais)$/.test(s);}
+function scale(v){const s=String(v??"").trim();const m=s.match(/^([1-5])(?:\s*[-–—:]\s*[^\d].*)?$/);return m?Number(m[1]):NaN;}
 function frequencyScore(v){const s=norm(v);if(s.includes("diaria"))return 4;if(s.includes("semanal"))return 3;if(s.includes("mensal"))return 2;if(s.includes("raramente")||s.includes("nunca"))return 1;return NaN}
 function mapValue(row,key){const h=state.mapping[key];return h?String(row[h]??"").trim():""}
 function processData(){
  const excluded=[];const analytic=[];const seen=new Set();
  state.raw.forEach((r,i)=>{
    const reasons=[];
-   if(state.rules.consent&&state.mapping.consent&&!consentOK(mapValue(r,"consent")))reasons.push("sem consentimento");
-   if(state.rules.age&&state.mapping.age&&!ageOK(mapValue(r,"age")))reasons.push("faixa etária inválida/ausente");
+   if(state.rules.consent&&(!state.mapping.consent||!consentOK(mapValue(r,"consent"))))reasons.push(state.mapping.consent?"sem consentimento confirmado":"coluna de consentimento não mapeada");
+   if(state.rules.age&&(!state.mapping.age||!ageOK(mapValue(r,"age"))))reasons.push(state.mapping.age?"faixa etária inválida/ausente":"coluna de idade não mapeada");
    if(state.rules.core&&(!Number.isFinite(scale(mapValue(r,"clarity")))||!Number.isFinite(scale(mapValue(r,"trust")))))reasons.push("clareza/confiança ausentes");
    if(state.rules.duplicates&&state.mapping.timestamp){const t=mapValue(r,"timestamp");if(t&&seen.has(t))reasons.push("possível duplicidade");seen.add(t)}
-   const obj={_id:`P${String(i+1).padStart(3,"0")}`,...r};
+   const obj={...r,_id:`P${String(i+1).padStart(3,"0")}`};
    reasons.length?excluded.push({...obj,_reason:reasons.join("; ")}):analytic.push(obj)
  });
- state.analytic=analytic;state.excluded=excluded;renderAll();save();
+ state.analytic=analytic;state.excluded=excluded;invalidateReport();renderAll();save();
 }
-function stats(vals){const x=vals.filter(Number.isFinite).sort((a,b)=>a-b);if(!x.length)return null;const n=x.length,mean=x.reduce((a,b)=>a+b,0)/n,median=n%2?x[(n-1)/2]:(x[n/2-1]+x[n/2])/2,variance=n>1?x.reduce((s,v)=>s+(v-mean)**2,0)/(n-1):0;const q=p=>{const pos=(n-1)*p,lo=Math.floor(pos),hi=Math.ceil(pos);return x[lo]+(x[hi]-x[lo])*(pos-lo)};return{n,mean,median,sd:Math.sqrt(variance),min:x[0],max:x[n-1],q1:q(.25),q3:q(.75)}}
-function countBy(key,data=state.analytic){const c={};for(const r of data){const v=mapValue(r,key)||"Não informado";c[v]=(c[v]||0)+1}return c}
+function stats(vals){const x=vals.filter(Number.isFinite).sort((a,b)=>a-b);if(!x.length)return null;const n=x.length,mean=x.reduce((a,b)=>a+b,0)/n,median=n%2?x[(n-1)/2]:(x[n/2-1]+x[n/2])/2,variance=n>1?x.reduce((s,v)=>s+(v-mean)**2,0)/(n-1):NaN;const q=p=>{const pos=(n-1)*p,lo=Math.floor(pos),hi=Math.ceil(pos);return x[lo]+(x[hi]-x[lo])*(pos-lo)};return{n,mean,median,sd:Math.sqrt(variance),min:x[0],max:x[n-1],q1:q(.25),q3:q(.75)}}
+function countBy(key,data=state.analytic){const c=Object.create(null);for(const r of data){const v=mapValue(r,key)||"Não informado";c[v]=(c[v]||0)+1}return c}
 function rank(vals){const p=vals.map((v,i)=>({v,i})).sort((a,b)=>a.v-b.v),r=Array(vals.length);for(let i=0;i<p.length;){let j=i;while(j+1<p.length&&p[j+1].v===p[i].v)j++;const avg=(i+j+2)/2;for(let k=i;k<=j;k++)r[p[k].i]=avg;i=j+1}return r}
 function pearson(a,b){const n=a.length;if(n<3)return NaN;const ma=a.reduce((s,v)=>s+v,0)/n,mb=b.reduce((s,v)=>s+v,0)/n,num=a.reduce((s,v,i)=>s+(v-ma)*(b[i]-mb),0),da=Math.sqrt(a.reduce((s,v)=>s+(v-ma)**2,0)),db=Math.sqrt(b.reduce((s,v)=>s+(v-mb)**2,0));return da&&db?num/(da*db):NaN}
 function spearman(x,y){const p=x.map((v,i)=>[v,y[i]]).filter(z=>Number.isFinite(z[0])&&Number.isFinite(z[1]));return{n:p.length,rho:p.length>=3?pearson(rank(p.map(z=>z[0])),rank(p.map(z=>z[1]))):NaN}}
@@ -111,13 +112,13 @@ function renderMapping(){
 function renderDashboard(){
  const cs=stats(state.analytic.map(r=>scale(mapValue(r,"clarity")))),ts=stats(state.analytic.map(r=>scale(mapValue(r,"trust"))));
  $("dashboardCards").innerHTML=[metric("Registros brutos",state.raw.length),metric("Participantes incluídos",state.analytic.length),metric("Excluídos",state.excluded.length),metric("Publicações do Instagram",state.insights.length),metric("Clareza média",fmt(cs?.mean)),metric("Confiança média",fmt(ts?.mean))].join("");
- const steps=[["Questionário importado",state.raw.length>0],["Mapeamento conferido",["consent","gender","age","clarity","trust"].every(k=>state.mapping[k])],["Banco analítico criado",state.analytic.length>0],["Insights importados",state.insights.length>0],["Relatório disponível",$("reportPreview").textContent.includes("Foram analisadas")]];
+ const steps=[["Questionário importado",state.raw.length>0],["Mapeamento conferido",["consent","gender","age","clarity","trust"].every(k=>state.mapping[k])],["Banco analítico criado",state.analytic.length>0],["Insights importados",state.insights.length>0],["Relatório disponível",reportReady]];
  $("workflowStatus").innerHTML=steps.map(([t,d])=>`<div class="check-item ${d?"done":""}"><span>${d?"✓":"○"}</span>${t}</div>`).join("");
 }
 function renderQuality(){
- $("qualityCards").innerHTML=[metric("Linhas importadas",state.raw.length),metric("Incluídas",state.analytic.length),metric("Excluídas",state.excluded.length),metric("Completude",state.raw.length?pct(state.analytic.length,state.raw.length):"—")].join("");
+ $("qualityCards").innerHTML=[metric("Linhas importadas",state.raw.length),metric("Incluídas",state.analytic.length),metric("Excluídas",state.excluded.length),metric("Taxa de inclusão",state.raw.length?pct(state.analytic.length,state.raw.length):"—")].join("");
  const logs=[`[${new Date().toLocaleString("pt-BR")}] Banco reprocessado.`,`Regras: consentimento=${state.rules.consent}; idade=${state.rules.age}; núcleo=${state.rules.core}; duplicidades=${state.rules.duplicates}.`,`Incluídos: ${state.analytic.length}. Excluídos: ${state.excluded.length}.`];
- const reasonCounts={};state.excluded.forEach(r=>{for(const reason of r._reason.split("; ")){reasonCounts[reason]=(reasonCounts[reason]||0)+1}});
+ const reasonCounts=Object.create(null);state.excluded.forEach(r=>{for(const reason of r._reason.split("; ")){reasonCounts[reason]=(reasonCounts[reason]||0)+1}});
  Object.entries(reasonCounts).forEach(([r,n])=>logs.push(`Exclusão: ${r} (${n}).`));
  $("processingLog").textContent=logs.join("\n");
  const cols=["_id","gender","age","education","region","frequency","clarity","trust","influence","format"];
@@ -142,39 +143,45 @@ function renderCrossControls(){
  const options=ANALYSIS_FIELDS.map(k=>`<option value="${k}">${FIELDS[k].label}</option>`).join("");$("crossRow").innerHTML=options;$("crossCol").innerHTML=options;$("crossRow").value="age";$("crossCol").value="clarity";
 }
 function crossTab(rowKey,colKey){
- const rows=[...new Set(state.analytic.map(r=>mapValue(r,rowKey)||"Não informado"))],cols=[...new Set(state.analytic.map(r=>mapValue(r,colKey)||"Não informado"))];
- const matrix=rows.map(rv=>cols.map(cv=>state.analytic.filter(r=>(mapValue(r,rowKey)||"Não informado")===rv&&(mapValue(r,colKey)||"Não informado")===cv).length));
+ const eligible=rowKey!==colKey&&state.mapping[rowKey]&&state.mapping[colKey]&&state.mapping[rowKey]!==state.mapping[colKey]?state.analytic.filter(r=>mapValue(r,rowKey)&&mapValue(r,colKey)):[];
+ const rows=[...new Set(eligible.map(r=>mapValue(r,rowKey)))],cols=[...new Set(eligible.map(r=>mapValue(r,colKey)))];
+ const matrix=rows.map(rv=>cols.map(cv=>eligible.filter(r=>mapValue(r,rowKey)===rv&&mapValue(r,colKey)===cv).length));
  const total=matrix.flat().reduce((a,b)=>a+b,0),rowTotals=matrix.map(r=>r.reduce((a,b)=>a+b,0)),colTotals=cols.map((_,j)=>matrix.reduce((s,r)=>s+r[j],0));
- let chi=0;for(let i=0;i<rows.length;i++)for(let j=0;j<cols.length;j++){const e=rowTotals[i]*colTotals[j]/total;if(e>0)chi+=(matrix[i][j]-e)**2/e}
+ let chi=0,small=0,minExpected=Infinity;for(let i=0;i<rows.length;i++)for(let j=0;j<cols.length;j++){const e=rowTotals[i]*colTotals[j]/total;if(e>0){chi+=(matrix[i][j]-e)**2/e;minExpected=Math.min(minExpected,e);if(e<5)small++}}
  const df=(rows.length-1)*(cols.length-1),k=Math.min(rows.length-1,cols.length-1),v=total&&k>0?Math.sqrt(chi/(total*k)):NaN;
- return{rows,cols,matrix,rowTotals,colTotals,total,chi,df,v};
+ return{rows,cols,matrix,rowTotals,colTotals,total,chi:df>0&&total>0?chi:NaN,df,v,small,minExpected,excluded:state.analytic.length-total};
 }
 function renderCross(){
  const r=crossTab($("crossRow").value,$("crossCol").value);
- $("crossResult").innerHTML=r.total?`<div class="table-scroll"><table><thead><tr><th>${FIELDS[$("crossRow").value].label}</th>${r.cols.map(c=>`<th>${esc(c)}</th>`).join("")}<th>Total</th></tr></thead><tbody>${r.rows.map((rv,i)=>`<tr><th>${esc(rv)}</th>${r.matrix[i].map((n,j)=>`<td>${n}<br><small>${pct(n,r.rowTotals[i])} da linha</small></td>`).join("")}<td>${r.rowTotals[i]}</td></tr>`).join("")}<tr><th>Total</th>${r.colTotals.map(n=>`<td>${n}</td>`).join("")}<td>${r.total}</td></tr></tbody></table></div><p><strong>Qui-quadrado exploratório:</strong> χ²=${fmt(r.chi,3)}; gl=${r.df}. <strong>V de Cramér:</strong> ${fmt(r.v,3)}.</p><p class="muted">Verifique frequências esperadas antes de interpretar. Para células pequenas, considere teste exato em software estatístico validado.</p>`:"<p>Dados insuficientes.</p>";
+ $("crossResult").innerHTML=r.total?`<div class="table-scroll"><table><thead><tr><th>${FIELDS[$("crossRow").value].label}</th>${r.cols.map(c=>`<th>${esc(c)}</th>`).join("")}<th>Total</th></tr></thead><tbody>${r.rows.map((rv,i)=>`<tr><th>${esc(rv)}</th>${r.matrix[i].map((n,j)=>`<td>${n}<br><small>${pct(n,r.rowTotals[i])} da linha</small></td>`).join("")}<td>${r.rowTotals[i]}</td></tr>`).join("")}<tr><th>Total</th>${r.colTotals.map(n=>`<td>${n}</td>`).join("")}<td>${r.total}</td></tr></tbody></table></div><p><strong>Qui-quadrado exploratório:</strong> χ²=${fmt(r.chi,3)}; gl=${r.df}. <strong>V de Cramér:</strong> ${fmt(r.v,3)}.</p><p class="muted">Pares completos: ${r.total}; registros excluídos por ausência de dados: ${r.excluded}. ${r.df>0?`Esperado mínimo: ${fmt(r.minExpected,2)}; células com esperado &lt; 5: ${r.small}/${r.rows.length*r.cols.length}. ${r.minExpected<1||r.small/(r.rows.length*r.cols.length)>.2?"A aproximação qui-quadrado pode ser inadequada; considere teste exato em software validado.":"Confira independência e demais pressupostos."}`:"Associação indefinida: variável sem variação."} Não foi calculado p-valor.</p>`:"<p>Escolha duas variáveis distintas, mapeadas e com respostas completas.</p>";
 }
 function renderCorrelations(){
  const clarity=state.analytic.map(r=>scale(mapValue(r,"clarity"))),trust=state.analytic.map(r=>scale(mapValue(r,"trust"))),freq=state.analytic.map(r=>frequencyScore(mapValue(r,"frequency")));
  const a=[["Clareza × Confiança",spearman(clarity,trust)],["Clareza × Frequência",spearman(clarity,freq)],["Confiança × Frequência",spearman(trust,freq)]];
  $("correlationTable").innerHTML=`<table><thead><tr><th>Associação</th><th>n</th><th>ρ de Spearman</th><th>Descrição</th></tr></thead><tbody>${a.map(([l,s])=>`<tr><td>${l}</td><td>${s.n}</td><td>${fmt(s.rho,3)}</td><td>${rhoText(s.rho)}</td></tr>`).join("")}</tbody></table><p class="muted">Resultados exploratórios; não demonstram causalidade.</p>`;
 }
+function countMetric(v){const s=String(v??"").trim();if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(s))return NaN;const n=Number(s.replace(/\./g,""));return Number.isSafeInteger(n)&&n>=0?n:NaN;}
 function normalizeInsightRow(row){
- const get=n=>{const h=Object.keys(row).find(x=>n.some(z=>norm(x).includes(norm(z))));return h?row[h]:""};const num=v=>Number(String(v||"0").replace(/\./g,"").replace(",",".").replace(/[^\d.-]/g,""))||0;
- const o={data:get(["data"]),tema:get(["tema"]),formato:get(["formato","tipo"]),curtidas:num(get(["curtidas"])),comentarios:num(get(["comentarios","comentários"])),compartilhamentos:num(get(["compartilhamentos"])),salvamentos:num(get(["salvamentos"])),alcance:num(get(["alcance"]))};o.interacoes=o.curtidas+o.comentarios+o.compartilhamentos+o.salvamentos;o.taxa=o.alcance?100*o.interacoes/o.alcance:NaN;return o
+ const get=names=>{const h=Object.keys(row).find(x=>names.some(z=>norm(x)===norm(z)));return h===undefined?"":row[h];};
+ const o={data:get(["data"]),tema:get(["tema"]),formato:get(["formato","tipo"]),curtidas:countMetric(get(["curtidas"])),comentarios:countMetric(get(["comentarios"])),compartilhamentos:countMetric(get(["compartilhamentos"])),salvamentos:countMetric(get(["salvamentos","salvos"])),alcance:countMetric(get(["alcance"]))};
+ if(!["curtidas","comentarios","compartilhamentos","salvamentos","alcance"].every(k=>Number.isFinite(o[k])))throw Error("Contagens ausentes ou inválidas. Use inteiros não negativos e o modelo de Insights; não use abreviações.");
+ o.interacoes=o.curtidas+o.comentarios+o.compartilhamentos+o.salvamentos;
+ if(!Number.isSafeInteger(o.interacoes))throw Error("Total de interações fora da faixa numérica.");
+ o.taxa=o.alcance>0?100*o.interacoes/o.alcance:NaN;return o;
 }
 function groupInsights(key){
- const g={};state.insights.forEach(r=>{const k=r[key]||"Não informado";if(!g[k])g[k]={n:0,alcance:0,interacoes:0,salvamentos:0,compartilhamentos:0};const x=g[k];x.n++;x.alcance+=r.alcance;x.interacoes+=r.interacoes;x.salvamentos+=r.salvamentos;x.compartilhamentos+=r.compartilhamentos});return g
+ const g=Object.create(null);state.insights.forEach(r=>{const k=r[key]||"Não informado";if(!g[k])g[k]={n:0,alcance:0,interacoes:0,salvamentos:0,compartilhamentos:0};const x=g[k];x.n++;x.alcance+=r.alcance;x.interacoes+=r.interacoes;x.salvamentos+=r.salvamentos;x.compartilhamentos+=r.compartilhamentos});return g
 }
 function insightsGroupTable(g){return Object.keys(g).length?`<table><thead><tr><th>Categoria</th><th>Posts</th><th>Alcance médio</th><th>Interações médias</th><th>Taxa agregada</th></tr></thead><tbody>${Object.entries(g).map(([k,x])=>`<tr><td>${esc(k)}</td><td>${x.n}</td><td>${fmt(x.alcance/x.n)}</td><td>${fmt(x.interacoes/x.n)}</td><td>${x.alcance?fmt(100*x.interacoes/x.alcance)+"%":"—"}</td></tr>`).join("")}</tbody></table>`:"<p>Sem dados.</p>"}
 function renderInsights(){
  const t=state.insights.reduce((a,r)=>({posts:a.posts+1,alcance:a.alcance+r.alcance,interacoes:a.interacoes+r.interacoes,salvamentos:a.salvamentos+r.salvamentos,compartilhamentos:a.compartilhamentos+r.compartilhamentos}),{posts:0,alcance:0,interacoes:0,salvamentos:0,compartilhamentos:0});
  $("insightsMetrics").innerHTML=[metric("Publicações",t.posts),metric("Alcance somado",t.alcance),metric("Interações",t.interacoes),metric("Salvamentos",t.salvamentos),metric("Compartilhamentos",t.compartilhamentos)].join("");
- $("insightsTable").innerHTML=state.insights.length?`<table><thead><tr><th>Data</th><th>Tema</th><th>Formato</th><th>Alcance</th><th>Curtidas</th><th>Comentários</th><th>Compart.</th><th>Salv.</th><th>Taxa/alcance</th></tr></thead><tbody>${state.insights.map(r=>`<tr><td>${esc(r.data)}</td><td>${esc(r.tema)}</td><td>${esc(r.formato)}</td><td>${r.alcance}</td><td>${r.curtidas}</td><td>${r.comentarios}</td><td>${r.compartilhamentos}</td><td>${r.salvamentos}</td><td>${fmt(r.taxa)}%</td></tr>`).join("")}</tbody></table>`:"<p>Sem dados.</p>";
+ $("insightsTable").innerHTML=state.insights.length?`<table><thead><tr><th>Data</th><th>Tema</th><th>Formato</th><th>Alcance</th><th>Curtidas</th><th>Comentários</th><th>Compart.</th><th>Salv.</th><th>Taxa/alcance</th></tr></thead><tbody>${state.insights.map(r=>`<tr><td>${esc(r.data)}</td><td>${esc(r.tema)}</td><td>${esc(r.formato)}</td><td>${r.alcance}</td><td>${r.curtidas}</td><td>${r.comentarios}</td><td>${r.compartilhamentos}</td><td>${r.salvamentos}</td><td>${Number.isFinite(r.taxa)?fmt(r.taxa)+"%":"—"}</td></tr>`).join("")}</tbody></table>`:"<p>Sem dados.</p>";
  $("formatTable").innerHTML=insightsGroupTable(groupInsights("formato"));$("themeTable").innerHTML=insightsGroupTable(groupInsights("tema"));
- const top=[...state.insights].sort((a,b)=>(b.taxa||0)-(a.taxa||0)).slice(0,5);
- $("topPosts").innerHTML=top.length?`<table><thead><tr><th>Posição</th><th>Data</th><th>Tema</th><th>Formato</th><th>Taxa/alcance</th></tr></thead><tbody>${top.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.data)}</td><td>${esc(r.tema)}</td><td>${esc(r.formato)}</td><td>${fmt(r.taxa)}%</td></tr>`).join("")}</tbody></table>`:"<p>Sem dados.</p>";
+ const top=state.insights.filter(r=>Number.isFinite(r.taxa)).sort((a,b)=>b.taxa-a.taxa).slice(0,5);
+ $("topPosts").innerHTML=top.length?`<table><thead><tr><th>Posição</th><th>Data</th><th>Tema</th><th>Formato</th><th>Taxa/alcance</th></tr></thead><tbody>${top.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.data)}</td><td>${esc(r.tema)}</td><td>${esc(r.formato)}</td><td>${Number.isFinite(r.taxa)?fmt(r.taxa)+"%":"—"}</td></tr>`).join("")}</tbody></table>`:"<p>Sem dados.</p>";
 }
-function renderAll(){renderDashboard();renderMapping();renderQuality();renderQuestionnaire();renderCorrelations();renderInsights();updateImportStatus()}
+function renderAll(){renderDashboard();renderMapping();renderQuality();renderQuestionnaire();renderCross();renderCorrelations();renderInsights();updateImportStatus()}
 function updateImportStatus(){
  $("questionnaireImportStatus").className=`status ${state.raw.length?"ok":"neutral"}`;$("questionnaireImportStatus").textContent=state.raw.length?`${state.raw.length} linhas importadas; ${state.analytic.length} incluídas no banco analítico.`:"Nenhum questionário importado.";
  $("insightsImportStatus").className=`status ${state.insights.length?"ok":"neutral"}`;$("insightsImportStatus").textContent=state.insights.length?`${state.insights.length} publicações importadas.`:"Nenhum arquivo de Insights importado.";
@@ -184,12 +191,15 @@ function exportTables(){
  specs.forEach(([t,k])=>{const c=countBy(k),total=Object.values(c).reduce((a,b)=>a+b,0);Object.entries(c).forEach(([cat,n])=>out.push([t,cat,n,pct(n,total)].map(csvEscape).join(";")))});
  download("tabelas_questionario_pibic.csv","\uFEFF"+out.join("\n"),"text/csv;charset=utf-8")
 }
+let reportReady=false;
+function invalidateReport(){reportReady=false;$("reportPreview").textContent="Dados alterados. Gere novamente o relatório antes de exportar.";}
 function generateReport(){
+ if(!state.analytic.length&&!state.insights.length){toast("Sem dados analisáveis para o relatório");return;}
  const n=state.analytic.length,cs=stats(state.analytic.map(r=>scale(mapValue(r,"clarity")))),ts=stats(state.analytic.map(r=>scale(mapValue(r,"trust")))),sp=spearman(state.analytic.map(r=>scale(mapValue(r,"clarity"))),state.analytic.map(r=>scale(mapValue(r,"trust"))));
  const influence=countBy("influence"),pos=Object.entries(influence).filter(([k])=>norm(k).startsWith("sim")).reduce((s,[,v])=>s+v,0);
  const period=esc($("collectionPeriod").value||"[informar]"),iperiod=esc($("insightsPeriod").value||"[informar]"),notes=esc($("methodNotes").value||"Não informado.");
  const tab=(t,k)=>tableFromCounts(t,countBy(k));
- $("reportPreview").innerHTML=`<h1>${esc($("reportTitle").value)}</h1>
+ $("reportPreview").innerHTML=`<h1>${esc($("reportTitle").value)}</h1>${state.questionnaireSample||state.insightsSample?"<p><strong>ATENÇÃO: contém dados de demonstração. Não usar como resultados reais.</strong></p>":""}
  <p><strong>Projeto:</strong> Análise do Engajamento e da Percepção da População em Geral sobre uma Página do Instagram como Ferramenta de Promoção e Educação em Saúde Reprodutiva.</p>
  <h2>1. Introdução</h2><p>As mídias sociais constituem ambientes relevantes para a comunicação e educação em saúde. Este relatório apresenta a análise do questionário de percepção aplicado ao público da página @prevencaoeautocuidadouem e das métricas de engajamento disponíveis no Instagram Insights.</p>
  <h2>2. Método</h2><p>Estudo observacional, descritivo e de abordagem mista, com amostra não probabilística por conveniência. A coleta do questionário ocorreu no período de <strong>${period}</strong>. Foram importados ${state.raw.length} registros, dos quais ${n} foram incluídos no banco analítico e ${state.excluded.length} foram excluídos conforme as regras documentadas.</p>
@@ -204,9 +214,10 @@ function generateReport(){
  <h2>6. Discussão</h2><p>[Interpretar os resultados à luz da literatura, sem extrapolar o desenho observacional.]</p>
  <h2>7. Limitações</h2><p>Entre as limitações devem ser consideradas a amostragem por conveniência, o caráter voluntário da participação, o possível viés de seguidores da página, as medidas autorreferidas e a impossibilidade de estabelecer causalidade.</p>
  <h2>8. Conclusão</h2><p>[Preencher após revisão conjunta da bolsista, orientadora e coorientadora.]</p>`;
- renderDashboard();toast("Relatório atualizado")
+ reportReady=true;renderDashboard();toast("Relatório atualizado")
 }
 function save(){
+ if(loadFailed)return;
  try{
    localStorage.setItem("pibicUltraState",JSON.stringify(state));
    $("saveIndicator").textContent="● Salvo localmente";
@@ -216,7 +227,17 @@ function save(){
    toast("Dados exibidos, mas o navegador não conseguiu salvá-los localmente");
  }
 }
-function load(){try{const s=JSON.parse(localStorage.getItem("pibicUltraState")||"null");if(s)Object.assign(state,s)}catch(e){console.warn(e)}}
+function validatedBackup(b){
+ if(!b||b.version!==STATE_VERSION||!Array.isArray(b.raw)||!Array.isArray(b.headers)||!Array.isArray(b.insights)||!b.mapping||!b.rules||!b.categories)throw Error("Formato inválido");
+ if(b.headers.some(h=>typeof h!=="string"||!h.trim())||new Set(b.headers.map(norm)).size!==b.headers.length)throw Error("Cabeçalhos inválidos");
+ if(b.raw.some(x=>!x||typeof x!=="object"||Array.isArray(x)))throw Error("Registros inválidos");
+ const rules={};for(const k of ["consent","age","core","duplicates"]){if(typeof b.rules[k]!=="boolean")throw Error("Regras inválidas");rules[k]=b.rules[k]}
+ const mapping={};for(const k of Object.keys(FIELDS)){if(b.headers.includes(b.mapping[k]))mapping[k]=b.mapping[k]}
+ const insights=b.insights.map(x=>{if(!x||!["curtidas","comentarios","compartilhamentos","salvamentos","alcance"].every(k=>Number.isSafeInteger(x[k])&&x[k]>=0))throw Error("Insights inválidos");const interacoes=x.curtidas+x.comentarios+x.compartilhamentos+x.salvamentos;if(!Number.isSafeInteger(interacoes))throw Error("Total inválido");return {...x,interacoes,taxa:x.alcance>0?100*interacoes/x.alcance:NaN}});
+ return {raw:b.raw,headers:b.headers,mapping,rules,insights,categories:Object.fromEntries(Object.entries(b.categories).filter(([k,v])=>/^P\d+$/.test(k)&&typeof v==="string")),questionnaireSample:b.questionnaireSample===true,insightsSample:b.insightsSample===true};
+}
+let loadFailed=false;
+function load(){try{const b=JSON.parse(localStorage.getItem("pibicUltraState")||"null");if(b)Object.assign(state,validatedBackup(b))}catch(e){loadFailed=true;console.warn(e);$("saveIndicator").textContent="● Dados locais não reconhecidos; exporte ou revise o armazenamento antes de reiniciar.";toast("Não foi possível restaurar os dados locais. A cópia anterior foi preservada.")}}
 function importQuestionnaire(text,name){
  try{
    const rows=parseCSV(text);
@@ -224,6 +245,8 @@ function importQuestionnaire(text,name){
    if(!p.headers.length||!p.data.length)throw new Error("O arquivo não contém cabeçalho e respostas reconhecíveis.");
    state.headers=p.headers;
    state.raw=p.data;
+   state.categories={};
+   state.questionnaireSample=name==="exemplo_questionario.csv";
    detectMapping();
    processData();
    $("questionnaireImportStatus").className="status ok";
@@ -240,8 +263,10 @@ function importInsights(text,name){
  try{
    const p=rowsToObjects(parseCSV(text));
    if(!p.headers.length)throw new Error("Cabeçalho não reconhecido.");
-   state.insights=p.data.map(normalizeInsightRow).filter(r=>r.data||r.tema||r.formato||r.alcance||r.interacoes);
-   renderAll();save();
+   if(!p.data.length)throw Error("Nenhuma publicação no arquivo.");
+   const parsed=p.data.map((row,i)=>{try{return normalizeInsightRow(row)}catch(e){throw Error(`Registro ${i+1}: ${e.message}`)}});
+   state.insights=parsed;state.insightsSample=name==="exemplo_insights.csv";
+   invalidateReport();renderAll();save();
    $("insightsImportStatus").className="status ok";
    $("insightsImportStatus").innerHTML=`<strong>${esc(name)}</strong>: ${state.insights.length} publicações importadas.`;
    toast(`${name}: Insights importados`);
@@ -277,14 +302,14 @@ $("exportOpenBtn").onclick=()=>{const out=["ID;Resposta original;Categoria"];sta
 $("exportInsightsBtn").onclick=()=>{const out=["Data;Tema;Formato;Curtidas;Comentários;Compartilhamentos;Salvamentos;Alcance;Interações;Taxa por alcance"];state.insights.forEach(r=>out.push([r.data,r.tema,r.formato,r.curtidas,r.comentarios,r.compartilhamentos,r.salvamentos,r.alcance,r.interacoes,fmt(r.taxa)].map(csvEscape).join(";")));download("analise_instagram_insights.csv","\uFEFF"+out.join("\n"),"text/csv;charset=utf-8")};
 $("downloadInsightsTemplate").onclick=()=>download("modelo_instagram_insights.csv","\uFEFFData;Tema;Formato;Curtidas;Comentários;Compartilhamentos;Salvamentos;Alcance\n","text/csv;charset=utf-8");
 $("downloadQuestionnaireTemplate").onclick=()=>download("cabecalho_questionario_esperado.csv","\uFEFF"+sampleQuestionnaire().split("\n")[0]+"\n","text/csv;charset=utf-8");
-$("exportBackupBtn").onclick=()=>download("backup_pibic_ultra.json",JSON.stringify(state,null,2),"application/json");
-$("restoreBackupFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{Object.assign(state,JSON.parse(await f.text()));save();renderAll();toast("Backup restaurado")}catch{toast("Backup inválido")}};
+$("exportBackupBtn").onclick=()=>{if(confirm("O backup completo pode conter e-mails e respostas sensíveis. Guarde em local institucional protegido. Exportar?"))download("backup_pibic_ultra.json",JSON.stringify(state,null,2),"application/json")};
+$("restoreBackupFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const b=validatedBackup(JSON.parse(await f.text()));Object.assign(state,b);loadFailed=false;["ruleConsent","ruleAge","ruleCore","ruleDuplicates"].forEach((id,i)=>$(id).checked=!!state.rules[["consent","age","core","duplicates"][i]]);processData();toast("Backup restaurado")}catch{toast("Backup inválido")}};
 $("resetProjectBtn").onclick=()=>{if(confirm("Apagar todos os dados locais deste projeto?")){localStorage.removeItem("pibicUltraState");location.reload()}};
-$("generateReportBtn").onclick=generateReport;$("printReportBtn").onclick=()=>window.print();
-$("downloadReportBtn").onclick=()=>download("relatorio_pibic_ultra.html",`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório PIBIC</title><style>body{font-family:Arial;max-width:900px;margin:40px auto;line-height:1.55;color:#242133}h1,h2{color:#3b237e}table{border-collapse:collapse;width:100%;margin:12px 0 24px}th,td{border:1px solid #bbb;padding:8px}th{background:#eee}.report-figures-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.report-figure{margin:16px 0;padding:14px;border:1px solid #ddd9eb;border-radius:12px;break-inside:avoid}.report-figure figcaption{margin-bottom:12px}.report-bar-row{display:grid;grid-template-columns:minmax(120px,1fr) 2fr 90px;gap:8px;align-items:center;margin:8px 0;font-size:13px}.report-bar-track{height:18px;background:#ece8f5;border-radius:99px;overflow:hidden}.report-bar-fill{height:100%;background:#5b3cc4;border-radius:99px}@media(max-width:700px){.report-figures-grid{grid-template-columns:1fr}.report-bar-row{grid-template-columns:1fr}}@media print{.report-figure{page-break-inside:avoid}}</style><body>${$("reportPreview").innerHTML}</body></html>`,"text/html;charset=utf-8");
+$("generateReportBtn").onclick=generateReport;$("printReportBtn").onclick=()=>{if(reportReady)window.print();else toast("Gere o relatório atualizado primeiro")};
+$("downloadReportBtn").onclick=()=>reportReady?download("relatorio_pibic_ultra.html",`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório PIBIC</title><style>body{font-family:Arial;max-width:900px;margin:40px auto;line-height:1.55;color:#242133}h1,h2{color:#3b237e}table{border-collapse:collapse;width:100%;margin:12px 0 24px}th,td{border:1px solid #bbb;padding:8px}th{background:#eee}.report-figures-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.report-figure{margin:16px 0;padding:14px;border:1px solid #ddd9eb;border-radius:12px;break-inside:avoid}.report-figure figcaption{margin-bottom:12px}.report-bar-row{display:grid;grid-template-columns:minmax(120px,1fr) 2fr 90px;gap:8px;align-items:center;margin:8px 0;font-size:13px}.report-bar-track{height:18px;background:#ece8f5;border-radius:99px;overflow:hidden}.report-bar-fill{height:100%;background:#5b3cc4;border-radius:99px}@media(max-width:700px){.report-figures-grid{grid-template-columns:1fr}.report-bar-row{grid-template-columns:1fr}}@media print{.report-figure{page-break-inside:avoid}}</style><body>${$("reportPreview").innerHTML}</body></html>`,"text/html;charset=utf-8"):toast("Gere o relatório atualizado primeiro");
 
 let deferredPrompt;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredPrompt=e;$("installBtn").classList.remove("hidden")});$("installBtn").onclick=async()=>{if(deferredPrompt){deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$("installBtn").classList.add("hidden")}};
 if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(console.warn);
 load();renderCrossControls();
 $("ruleConsent").checked=state.rules.consent;$("ruleAge").checked=state.rules.age;$("ruleCore").checked=state.rules.core;$("ruleDuplicates").checked=state.rules.duplicates;
-renderAll();
+processData();
